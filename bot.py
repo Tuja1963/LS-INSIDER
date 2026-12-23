@@ -1,5 +1,4 @@
 
-
 import re
 import requests
 
@@ -18,68 +17,64 @@ HEADERS = {
 }
 
 TIMEZONE = ZoneInfo("Europe/Berlin")
-MAX_ITEMS = 8
+MAX_ITEMS = 10
 
-CATEGORIES = {
-    "🔎 Angekündigte Boni – noch unbestätigt": [
-        r"announced boosts",
-        r"upcoming boosts",
-        r"unconfirmed",
-        r"not yet confirmed",
-        r"noch nicht bestätigt",
+VEHICLE_SECTIONS = {
+    "🏆 Podiumsfahrzeug": [
+        "podium vehicle", "podium car", "casino podium"
     ],
-    "💰 Bestätigte Boni und GTA$ / RP": [
-        r"weekly bonuses",
-        r"weekly bonus",
-        r"bonus",
-        r"boosted payout",
-        r"doppelt",
-        r"dreifach",
-        r"\b[2-9]\s*[x×]\b",
-        r"GTA\$",
-        r"\bRP\b",
+    "🏁 Prize Ride": [
+        "prize ride", "ls car meet prize"
     ],
-    "🚗 Fahrzeuge": [
-        r"vehicle",
-        r"fahrzeug",
-        r"\bcar\b",
-        r"podium",
-        r"showroom",
-        r"automobile",
-        r"HSW",
+    "🏎️ Testfahrten": [
+        "test ride", "test track", "test drive",
+        "premium test ride", "hsw"
+    ],
+    "🏬 Showrooms": [
+        "showroom", "luxury autos",
+        "premium deluxe motorsport"
+    ],
+    "🚗 Fahrzeugrabatte": [
+        "vehicle discounts", "discounted vehicles",
+        "vehicle sale", "fahrzeugrabatte"
+    ],
+}
+
+OTHER_CATEGORIES = {
+    "💰 Boni und GTA$ / RP": [
+        r"\b[2-9]\s*[x×]\b", r"GTA\$", r"\bRP\b",
+        r"bonus", r"boosted payout", r"doppelt", r"dreifach"
     ],
     "🏷️ Rabatte": [
-        r"discount",
-        r"rabatt",
-        r"\d+\s*%\s*off",
-        r"reduced",
-        r"reduziert",
+        r"discount", r"rabatt", r"\d+\s*%\s*off",
+        r"reduced", r"reduziert"
     ],
     "🎁 Kostenlose Angebote": [
-        r"\bfree\b",
-        r"kostenlos",
-        r"gratis",
-        r"geschenk",
+        r"\bfree\b", r"kostenlos", r"gratis"
     ],
     "🏁 Events und Herausforderungen": [
-        r"challenge",
-        r"event",
-        r"deathmatch",
-        r"mission",
-        r"heist",
-        r"rennen",
-        r"herausforderung",
+        r"challenge", r"event", r"mission",
+        r"heist", r"rennen", r"herausforderung"
     ],
 }
 
 
-def clean_text(text):
+def clean(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def normalize_text(text):
-    text = clean_text(text).lower()
-    return re.sub(r"[^\w\s]", "", text)
+def normalize(text):
+    return re.sub(r"[^\w\s]", "", clean(text).lower())
+
+
+def vehicle_category(context):
+    context = context.lower()
+
+    for category, keywords in VEHICLE_SECTIONS.items():
+        if any(word in context for word in keywords):
+            return category
+
+    return None
 
 
 def get_page(name, url):
@@ -87,18 +82,11 @@ def get_page(name, url):
 
     try:
         response = requests.get(
-            url,
-            headers=HEADERS,
-            timeout=25
+            url, headers=HEADERS, timeout=25
         )
         response.raise_for_status()
 
         soup = BeautifulSoup(response.text, "html.parser")
-
-        title = (
-            soup.title.get_text(" ", strip=True)
-            if soup.title else name
-        )
 
         for element in soup.select(
             "script, style, nav, footer, header, "
@@ -115,41 +103,66 @@ def get_page(name, url):
         )
 
         blocks = []
-        current_section = "Allgemein"
+        heading_stack = []
 
         for element in content.find_all(
             ["h1", "h2", "h3", "h4", "p", "li"]
         ):
-            text = clean_text(
-                element.get_text(" ", strip=True)
-            )
+            text = clean(element.get_text(" ", strip=True))
+
+            if not text:
+                continue
 
             if element.name in ["h1", "h2", "h3", "h4"]:
-                if text:
-                    current_section = text
+                level = int(element.name[1])
+
+                while heading_stack and heading_stack[-1][0] >= level:
+                    heading_stack.pop()
+
+                context_before = " ".join(
+                    item[1] for item in heading_stack
+                )
+
+                heading_stack.append((level, text))
+
+                context = " ".join(
+                    item[1] for item in heading_stack
+                )
+
+                category = vehicle_category(context_before)
+
+                # Fahrzeugnamen stehen auf manchen Seiten selbst
+                # als Überschrift unter einer Fahrzeugrubrik.
+                if category and len(text) >= 3:
+                    blocks.append({
+                        "text": text,
+                        "context": context,
+                        "category": category,
+                    })
+
                 continue
 
-            if len(text) < 12:
-                continue
+            context = " ".join(
+                item[1] for item in heading_stack
+            )
 
-            entry = {
+            category = vehicle_category(context)
+
+            blocks.append({
                 "text": text,
-                "section": current_section,
-            }
-
-            if entry not in blocks:
-                blocks.append(entry)
+                "context": context,
+                "category": category,
+            })
 
         print("HTTP-Status:", response.status_code)
         print("Textabschnitte:", len(blocks))
 
         if not blocks:
-            print("Keine verwertbaren Abschnitte gefunden.")
+            print("Keine Textabschnitte gefunden.")
             return None
 
         return {
             "name": name,
-            "title": title,
             "blocks": blocks,
         }
 
@@ -162,85 +175,62 @@ def get_page(name, url):
         return None
 
 
-def is_preview_item(block):
-    section = block["section"].lower()
+def classify(block):
+    if block["category"]:
+        return [block["category"]]
 
-    preview_words = [
-        "announced",
-        "upcoming",
-        "preview",
-        "vorab",
-        "vorschau",
-        "next week",
-        "coming soon",
-    ]
-
-    return any(word in section for word in preview_words)
-
-
-def classify_text(block):
-    combined = block["text"] + " " + block["section"]
-
+    combined = block["text"] + " " + block["context"]
     found = []
 
-    for category, patterns in CATEGORIES.items():
-        for pattern in patterns:
-            if re.search(pattern, combined, re.IGNORECASE):
-                found.append(category)
-                break
+    for category, patterns in OTHER_CATEGORIES.items():
+        if any(
+            re.search(pattern, combined, re.IGNORECASE)
+            for pattern in patterns
+        ):
+            found.append(category)
 
     return found
 
 
-def collect_offers(sources, preview_only=False):
-    collected = {
-        category: {}
-        for category in CATEGORIES
-    }
+def collect(sources):
+    results = {}
 
     for source in sources:
         for block in source["blocks"]:
+            for category in classify(block):
+                key = normalize(block["text"])
 
-            if preview_only and not is_preview_item(block):
-                continue
+                if not key:
+                    continue
 
-            categories = classify_text(block)
+                if category not in results:
+                    results[category] = {}
 
-            for category in categories:
-                key = normalize_text(block["text"])
-
-                if key not in collected[category]:
-                    collected[category][key] = {
+                if key not in results[category]:
+                    results[category][key] = {
                         "text": block["text"],
-                        "section": block["section"],
+                        "context": block["context"],
                         "sources": [],
                     }
 
-                if source["name"] not in collected[category][key]["sources"]:
-                    collected[category][key]["sources"].append(
+                if source["name"] not in results[category][key]["sources"]:
+                    results[category][key]["sources"].append(
                         source["name"]
                     )
 
-    return collected
+    return results
 
 
 def create_report(sources):
     now = datetime.now(TIMEZONE)
-    preview_only = now.weekday() == 2
 
-    if preview_only:
+    if now.weekday() == 2:
         heading = "MITTWOCHSVORSCHAU"
-        note = (
-            "Vorabinformationen und angekündigte Aktivitäten. "
-            "Noch unbestätigte Boni werden ausdrücklich markiert."
-        )
+        note = "Vorabinformationen zur kommenden GTA-Online-Woche."
 
     elif now.weekday() == 3:
         heading = "DONNERSTAGSBERICHT"
-        note = (
-            "Übersicht der veröffentlichten GTA-Online-Angebote "
-            "und Wochenaktionen."
-        )
+        note = "Übersicht der veröffentlichten Wochenangebote."
 
     else:
         heading = "LS-INSIDER QUELLENBERICHT"
@@ -262,62 +252,43 @@ def create_report(sources):
         lines.append("Keine Quelle konnte gelesen werden.")
         return "\n".join(lines)
 
-    lines.append("AUSGEWERTETE QUELLEN")
+    results = collect(sources)
 
-    for source in sources:
-        lines.append("- " + source["name"])
+    # Fahrzeugrubriken zuerst ausgeben.
+    order = list(VEHICLE_SECTIONS.keys()) + list(OTHER_CATEGORIES.keys())
 
-    lines.append("")
+    for category in order:
+        entries = results.get(category, {})
 
-    offers = collect_offers(
-        sources,
-        preview_only=preview_only
-    )
-
-    found_anything = False
-
-    for category, entries in offers.items():
         if not entries:
             continue
 
-        found_anything = True
+        lines.extend([
+            "----------------------------------------",
+            category,
+            "",
+        ])
 
-        lines.append("----------------------------------------")
-        lines.append(category)
-        lines.append("")
-
-        ordered_entries = sorted(
-            entries.values(),
-            key=lambda item: item["text"].lower()
-        )
-
-        for entry in ordered_entries[:MAX_ITEMS]:
+        for entry in list(entries.values())[:MAX_ITEMS]:
             lines.append("- " + entry["text"])
-            lines.append("  Bereich: " + entry["section"])
+
+            if entry["context"]:
+                lines.append("  Bereich: " + entry["context"])
+
             lines.append(
                 "  Quelle: " + " / ".join(entry["sources"])
             )
             lines.append("")
 
-    if not found_anything:
-        lines.append(
-            "Keine passenden Informationen erkannt."
-        )
-
-    lines.append("----------------------------------------")
-    lines.append("HINWEIS")
-    lines.append(
-        "Die Zuordnung erfolgt automatisch anhand von "
-        "Textmerkmalen und Überschriften."
-    )
-    lines.append(
-        "Angekündigte Boni sind keine bestätigten Angebote."
-    )
-    lines.append(
-        "Die Auswertung ersetzt keine redaktionelle Prüfung."
-    )
-    lines.append("")
-    lines.append("Es wurde nichts an Discord gesendet.")
+    lines.extend([
+        "----------------------------------------",
+        "HINWEIS",
+        "Die Zuordnung erfolgt automatisch anhand "
+        "von Überschriften und Textmerkmalen.",
+        "Unterschiedliche Quellen können voneinander abweichen.",
+        "",
+        "Es wurde nichts an Discord gesendet.",
+    ])
 
     return "\n".join(lines)
 
@@ -334,10 +305,7 @@ def main():
             sources.append(source)
 
     print("\nBericht wird erstellt ...\n")
-
-    report = create_report(sources)
-
-    print(report)
+    print(create_report(sources))
     print("\nAuswertung abgeschlossen.")
 
 
