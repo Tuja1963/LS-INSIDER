@@ -1,5 +1,4 @@
 
-
 import re
 import requests
 
@@ -18,12 +17,12 @@ HEADERS = {
 }
 
 TIMEZONE = ZoneInfo("Europe/Berlin")
-MAX_ITEMS = 8
+MAX_ITEMS = 10
 
 CATEGORIES = {
     "💰 Boni und GTA$ / RP": [
         r"\b[2-9]\s*[x×]\b",
-        r"\bGTA\$",
+        r"GTA\$",
         r"\bRP\b",
         r"bonus",
         r"boosted payout",
@@ -36,9 +35,8 @@ CATEGORIES = {
         r"\bcar\b",
         r"podium",
         r"showroom",
-        r"kuruma",
-        r"monstrociti",
         r"automobile",
+        r"fahrzeuge",
     ],
     "🏷️ Rabatte": [
         r"discount",
@@ -52,15 +50,12 @@ CATEGORIES = {
         r"\bfree\b",
         r"kostenlos",
         r"gratis",
-        r"claim",
         r"geschenk",
     ],
     "🏁 Events und Herausforderungen": [
         r"challenge",
         r"event",
         r"deathmatch",
-        r"shootout",
-        r"hunt",
         r"mission",
         r"heist",
         r"rennen",
@@ -74,8 +69,14 @@ def clean_text(text):
     return text.strip()
 
 
+def normalize_text(text):
+    text = clean_text(text).lower()
+    text = re.sub(r"[^\w\s]", "", text)
+    return text
+
+
 def get_page(name, url):
-    print(f"\nQuelle wird gelesen: {name}")
+    print(f"Quelle wird gelesen: {name}")
 
     try:
         response = requests.get(
@@ -111,7 +112,9 @@ def get_page(name, url):
         for element in content.select(
             "h1, h2, h3, h4, p, li"
         ):
-            text = clean_text(element.get_text(" ", strip=True))
+            text = clean_text(
+                element.get_text(" ", strip=True)
+            )
 
             if len(text) < 18:
                 continue
@@ -120,11 +123,10 @@ def get_page(name, url):
                 blocks.append(text)
 
         print("HTTP-Status:", response.status_code)
-        print("Seitentitel:", title)
-        print("Gefundene Textabschnitte:", len(blocks))
+        print("Textabschnitte:", len(blocks))
 
         if not blocks:
-            print("WARNUNG: Keine verwertbaren Textabschnitte.")
+            print("Keine verwertbaren Textabschnitte gefunden.")
             return None
 
         return {
@@ -144,114 +146,121 @@ def get_page(name, url):
 
 
 def classify_text(text):
-    categories = []
+    found = []
 
     for category, patterns in CATEGORIES.items():
         for pattern in patterns:
             if re.search(pattern, text, re.IGNORECASE):
-                categories.append(category)
+                found.append(category)
                 break
 
-    return categories
+    return found
 
 
-def analyse_source(source):
-    results = {
-        category: []
+def collect_offers(sources):
+    collected = {
+        category: {}
         for category in CATEGORIES
     }
 
-    seen = set()
+    for source in sources:
+        for block in source["blocks"]:
+            categories = classify_text(block)
 
-    for block in source["blocks"]:
-        categories = classify_text(block)
+            for category in categories:
+                key = normalize_text(block)
 
-        for category in categories:
-            key = (category, block.lower())
+                if key not in collected[category]:
+                    collected[category][key] = {
+                        "text": block,
+                        "sources": [],
+                    }
 
-            if key in seen:
-                continue
+                if source["name"] not in collected[category][key]["sources"]:
+                    collected[category][key]["sources"].append(
+                        source["name"]
+                    )
 
-            seen.add(key)
-
-            results[category].append(block)
-
-    return results
+    return collected
 
 
 def create_report(sources):
     now = datetime.now(TIMEZONE)
 
     if now.weekday() == 2:
-        report_type = "MITTWOCHSVORSCHAU"
+        heading = "MITTWOCHSVORSCHAU"
         note = (
-            "Vorabstand: Noch nicht alle Angebote der "
-            "neuen Eventwoche müssen veröffentlicht sein."
+            "Vorabinformationen zur kommenden GTA-Online-Woche. "
+            "Noch nicht veröffentlichte Angebote werden nicht erfunden."
         )
+
     elif now.weekday() == 3:
-        report_type = "DONNERSTAGSBERICHT"
+        heading = "DONNERSTAGSBERICHT"
         note = (
-            "Aktualisierter Stand zum wöchentlichen "
-            "GTA-Online-Update."
+            "Aktualisierte Übersicht der veröffentlichten "
+            "GTA-Online-Wochenangebote."
         )
+
     else:
-        report_type = "QUELLEN-AUSWERTUNG"
-        note = "Automatischer Testlauf."
+        heading = "LS-INSIDER QUELLENBERICHT"
+        note = "Automatische Auswertung der verfügbaren Quellen."
 
-    lines = []
-
-    lines.append("=" * 50)
-    lines.append("       LS-INSIDER")
-    lines.append("       " + report_type)
-    lines.append("=" * 50)
-    lines.append(
-        "Stand: " + now.strftime("%d.%m.%Y um %H:%M Uhr")
-    )
-    lines.append("")
-    lines.append(note)
-    lines.append("")
+    lines = [
+        "========================================",
+        "             LS-INSIDER",
+        "       " + heading,
+        "========================================",
+        "",
+        "Stand: " + now.strftime("%d.%m.%Y um %H:%M Uhr"),
+        "",
+        note,
+        "",
+    ]
 
     if not sources:
         lines.append("Keine Quelle konnte gelesen werden.")
         return "\n".join(lines)
 
+    lines.append("AUSGEWERTETE QUELLEN")
+
     for source in sources:
-        lines.append("-" * 50)
-        lines.append(source["name"])
-        lines.append("Seitentitel: " + source["title"])
+        lines.append("- " + source["name"])
+
+    lines.append("")
+
+    offers = collect_offers(sources)
+
+    for category, entries in offers.items():
+        if not entries:
+            continue
+
+        lines.append("----------------------------------------")
+        lines.append(category)
         lines.append("")
 
-        results = analyse_source(source)
+        ordered_entries = sorted(
+            entries.values(),
+            key=lambda item: item["text"].lower()
+        )
 
-        found_anything = False
-
-        for category, items in results.items():
-            if not items:
-                continue
-
-            found_anything = True
-
-            lines.append(category)
-
-            for item in items[:MAX_ITEMS]:
-                lines.append("- " + item)
-
-            lines.append("")
-
-        if not found_anything:
+        for entry in ordered_entries[:MAX_ITEMS]:
+            lines.append("- " + entry["text"])
             lines.append(
-                "Keine passenden Angebote automatisch erkannt."
+                "  Quelle: " + " / ".join(entry["sources"])
             )
             lines.append("")
 
-    lines.append("-" * 50)
-    lines.append("QUELLENHINWEIS")
+    lines.append("----------------------------------------")
+    lines.append("HINWEIS")
     lines.append(
-        "Die Angaben stammen aus den oben genannten Webseiten."
+        "Gleichlautende Meldungen wurden zusammengeführt."
     )
     lines.append(
-        "Die automatische Zuordnung ist eine erste Auswertung "
-        "und muss noch geprüft werden."
+        "Unterschiedliche Formulierungen bleiben getrennt."
+    )
+    lines.append(
+        "Die automatische Zuordnung muss redaktionell "
+        "weiterentwickelt werden."
     )
     lines.append("")
     lines.append("Es wurde nichts an Discord gesendet.")
@@ -270,11 +279,11 @@ def main():
         if source:
             sources.append(source)
 
+    print("\nBericht wird erstellt ...\n")
+
     report = create_report(sources)
 
-    print("\n")
     print(report)
-
     print("\nAuswertung abgeschlossen.")
 
 
