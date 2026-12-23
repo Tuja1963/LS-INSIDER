@@ -1,13 +1,19 @@
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import requests
 from bs4 import BeautifulSoup
 
+ROCKSTAR_API = "https://graph.rockstargames.com/"
+ROCKSTAR_QUERY = """query NewswireList($locale: String!, $page: Int!, $limit: Int) {
+    posts(page: $page, locale: $locale, limit: $limit) {
+        results { id: id_hash url title created }
+    }
+}"""
+
 SOURCES = {
-    "Rockstar Newswire": "https://www.rockstargames.com/newswire?tag=702",
     "GTA BOOM": "https://www.gtaboom.com/gta-online-weekly-updates",
     "GTABase": "https://www.gtabase.com/gta-online/weekly-update-bonuses-discounts",
 }
@@ -53,6 +59,109 @@ def clean(value):
 
 def normalize(value):
     return re.sub(r"[^\w\s]", "", clean(value).lower()).strip()
+
+
+def weekly_window(now=None):
+    """GTA-Online-Wochenzyklus: Donnerstag bis zum nächsten Donnerstag."""
+    now = now or datetime.now(TIMEZONE)
+    days_since_thursday = (now.weekday() - 3) % 7
+    start = (now - timedelta(days=days_since_thursday)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    return start, start + timedelta(days=7)
+
+
+def parse_rockstar_date(value):
+    if not value:
+        return None
+    for pattern in ("%m/%d/%y, %I:%M %p", "%m/%d/%Y, %I:%M %p"):
+        try:
+            return datetime.strptime(value, pattern).replace(tzinfo=TIMEZONE)
+        except ValueError:
+            pass
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed.astimezone(TIMEZONE) if parsed.tzinfo else parsed.replace(tzinfo=TIMEZONE)
+    except ValueError:
+        return None
+
+
+def get_rockstar(now=None):
+    """Liest Rockstar-Beiträge über die Newswire-API statt über die JS-Webseite."""
+    now = now or datetime.now(TIMEZONE)
+    start, end = weekly_window(now)
+    print("Quelle wird gelesen: Rockstar Newswire (offizielle Schnittstelle)")
+    try:
+        response = requests.post(
+            ROCKSTAR_API,
+            json={
+                "query": ROCKSTAR_QUERY,
+                "variables": {"locale": "en_us", "page": 1, "limit": 50},
+            },
+            headers={**HEADERS, "Content-Type": "application/json"},
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        data = response.json()
+        if data.get("errors"):
+            raise RuntimeError(f"Rockstar GraphQL-Fehler: {data['errors']}")
+        posts = data.get("data", {}).get("posts", {}).get("results")
+        if not isinstance(posts, list):
+            raise RuntimeError("Rockstar lieferte keine gültige Beitragsliste.")
+
+        blocks = []
+        relevant = 0
+        for post in posts:
+            title = clean(post.get("title"))
+            url_path = post.get("url") or ""
+            published = parse_rockstar_date(post.get("created"))
+            if not title or not published or not (start <= published < end):
+                continue
+            # Keine GTA-VI- oder Red-Dead-News in den GTA-Online-Bericht übernehmen.
+            if not re.search(r"gta\\s*\\+|gta online|grand theft auto online", title, re.I):
+                continue
+
+            url = url_path if url_path.startswith("http") else "https://www.rockstargames.com" + url_path
+            relevant += 1
+            blocks.append({
+                "text": title,
+                "context": ["Rockstar Newswire", title, published.strftime("%d.%m.%Y")],
+                "preview": bool(re.search(
+                    r"coming soon|coming this week|will be available|arrives next",
+                    title, re.I
+                )),
+                "url": url,
+            })
+
+            # Artikeltext laden, damit konkrete Inhalte klassifiziert werden können.
+            try:
+                article = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
+                article.raise_for_status()
+                soup = BeautifulSoup(article.text, "html.parser")
+                for node in soup.select("script, style, nav, footer, header, aside, noscript, form"):
+                    node.decompose()
+                root = soup.find("article") or soup.find("main") or soup
+                for node in root.find_all(["h2", "h3", "p", "li"]):
+                    value = clean(node.get_text(" ", strip=True))
+                    if len(value) >= 12:
+                        blocks.append({
+                            "text": value,
+                            "context": ["Rockstar Newswire", title],
+                            "preview": False,
+                            "url": url,
+                        })
+            except requests.RequestException as exc:
+                print(f"Artikeltext nicht lesbar ({title}): {exc}")
+
+        print(
+            f"HTTP {response.status_code} | {len(posts)} Rockstar-Beiträge geprüft | "
+            f"{relevant} GTA-Online-Beiträge im Zeitraum "
+            f"{start:%d.%m.}–{(end - timedelta(days=1)):%d.%m.%Y}"
+        )
+        return {"name": "Rockstar Newswire", "blocks": blocks}
+    except (requests.RequestException, ValueError, RuntimeError) as exc:
+        print(f"Rockstar-Abruffehler: {exc}")
+        return None
 
 
 def get_page(name, url):
@@ -204,7 +313,7 @@ def source_label(names):
         label = "Rockstar offiziell"
 
         if others:
-            label += " | bestätigt: " + " / ".join(others)
+            label += " | ergänzt durch " + " / ".join(others)
 
         return label
 
@@ -307,6 +416,10 @@ def main():
     print("LS-INSIDER startet ...")
 
     sources = []
+
+    rockstar = get_rockstar()
+    if rockstar:
+        sources.append(rockstar)
 
     for name, url in SOURCES.items():
         page = get_page(name, url)
