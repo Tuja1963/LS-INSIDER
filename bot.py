@@ -1,4 +1,5 @@
 
+
 import re
 import requests
 
@@ -20,14 +21,23 @@ TIMEZONE = ZoneInfo("Europe/Berlin")
 MAX_ITEMS = 8
 
 CATEGORIES = {
-    "💰 Boni und GTA$ / RP": [
-        r"\b[2-9]\s*[x×]\b",
-        r"boosted payout",
+    "🔎 Angekündigte Boni – noch unbestätigt": [
+        r"announced boosts",
+        r"upcoming boosts",
+        r"unconfirmed",
+        r"not yet confirmed",
+        r"noch nicht bestätigt",
+    ],
+    "💰 Bestätigte Boni und GTA$ / RP": [
+        r"weekly bonuses",
+        r"weekly bonus",
         r"bonus",
+        r"boosted payout",
         r"doppelt",
         r"dreifach",
-        r"GTA\$.*RP",
-        r"RP.*GTA\$",
+        r"\b[2-9]\s*[x×]\b",
+        r"GTA\$",
+        r"\bRP\b",
     ],
     "🚗 Fahrzeuge": [
         r"vehicle",
@@ -59,8 +69,6 @@ CATEGORIES = {
         r"heist",
         r"rennen",
         r"herausforderung",
-        r"hunt",
-        r"shootout",
     ],
 }
 
@@ -171,9 +179,7 @@ def is_preview_item(block):
 
 
 def classify_text(block):
-    text = block["text"]
-    section = block["section"]
-    combined = text + " " + section
+    combined = block["text"] + " " + block["section"]
 
     found = []
 
@@ -220,15 +226,13 @@ def collect_offers(sources, preview_only=False):
 
 def create_report(sources):
     now = datetime.now(TIMEZONE)
-
     preview_only = now.weekday() == 2
 
     if preview_only:
         heading = "MITTWOCHSVORSCHAU"
         note = (
-            "Nur ausdrücklich angekündigte Vorabinformationen. "
-            "Noch nicht bestätigte Angebote werden nicht als "
-            "feststehende Wochenangebote dargestellt."
+            "Vorabinformationen und angekündigte Aktivitäten. "
+            "Noch unbestätigte Boni werden ausdrücklich markiert."
         )
 
     elif now.weekday() == 3:
@@ -296,25 +300,21 @@ def create_report(sources):
             lines.append("")
 
     if not found_anything:
-        if preview_only:
-            lines.append(
-                "Noch keine eindeutig angekündigten "
-                "Vorabinformationen gefunden."
-            )
-        else:
-            lines.append(
-                "Keine passenden Wochenangebote erkannt."
-            )
+        lines.append(
+            "Keine passenden Informationen erkannt."
+        )
 
     lines.append("----------------------------------------")
     lines.append("HINWEIS")
     lines.append(
-        "Die automatische Zuordnung erfolgt anhand von "
+        "Die Zuordnung erfolgt automatisch anhand von "
         "Textmerkmalen und Überschriften."
     )
     lines.append(
-        "Die Inhalte sind eine Quellenauswertung, "
-        "keine offizielle Rockstar-Bestätigung."
+        "Angekündigte Boni sind keine bestätigten Angebote."
+    )
+    lines.append(
+        "Die Auswertung ersetzt keine redaktionelle Prüfung."
     )
     lines.append("")
     lines.append("Es wurde nichts an Discord gesendet.")
