@@ -1,0 +1,26 @@
+
+name: LS-INSIDER Quellen-Test
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 9 * * 3,4"
+
+jobs:
+  source-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository laden
+        uses: actions/checkout@v4
+
+      - name: Python einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Benötigte Pakete installieren
+        run: pip install -r requirements.txt
+
+      - name: Quellen prüfen
+        run: python bot.py
