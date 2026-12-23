@@ -1,0 +1,29 @@
+name: LS-INSIDER Funktionstests
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "bot.py"
+      - "test_bot.py"
+      - "requirements.txt"
+      - ".github/workflows/tests.yml"
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository laden
+        uses: actions/checkout@v5
+
+      - name: Python einrichten
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Pakete installieren
+        run: pip install -r requirements.txt
+
+      - name: Funktionstests ausführen
+        run: python -m unittest -v test_bot
