@@ -22,5 +22,8 @@ jobs:
       - name: Benötigte Pakete installieren
         run: pip install -r requirements.txt
 
+      - name: Programmlogik testen
+        run: python -m unittest -v test_bot.py
+
       - name: Quellen prüfen
         run: python bot.py
