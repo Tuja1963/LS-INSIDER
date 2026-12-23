@@ -1,0 +1,66 @@
+import unittest
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from bot import collect, parse_rockstar_date, weekly_window
+
+TZ = ZoneInfo("Europe/Berlin")
+
+
+class WeeklyWindowTests(unittest.TestCase):
+    def test_wednesday_uses_previous_thursday_to_next_thursday(self):
+        start, end = weekly_window(datetime(2026, 12, 23, 12, 0, tzinfo=TZ))
+        self.assertEqual(start, datetime(2026, 12, 17, 0, 0, tzinfo=TZ))
+        self.assertEqual(end, datetime(2026, 12, 24, 0, 0, tzinfo=TZ))
+
+    def test_thursday_starts_new_week(self):
+        start, end = weekly_window(datetime(2026, 12, 24, 12, 0, tzinfo=TZ))
+        self.assertEqual(start, datetime(2026, 12, 24, 0, 0, tzinfo=TZ))
+        self.assertEqual(end, datetime(2026, 12, 31, 0, 0, tzinfo=TZ))
+
+
+class RockstarDateTests(unittest.TestCase):
+    def test_rockstar_date_format_is_parsed(self):
+        parsed = parse_rockstar_date("12/23/26, 3:00 PM")
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed.year, 2026)
+        self.assertEqual(parsed.month, 12)
+        self.assertEqual(parsed.day, 23)
+
+    def test_invalid_date_is_ignored(self):
+        self.assertIsNone(parse_rockstar_date("not a date"))
+
+
+class CollectionTests(unittest.TestCase):
+    def test_preview_item_is_also_kept_in_main_collection(self):
+        sources = [{
+            "name": "Rockstar Newswire",
+            "blocks": [{
+                "text": "GTA Online: New bonuses coming this week",
+                "context": ["Rockstar Newswire"],
+                "preview": True,
+                "url": "https://www.rockstargames.com/newswire/example",
+            }],
+        }]
+        items, previews = collect(sources)
+        self.assertTrue(previews)
+        self.assertTrue(items)
+
+    def test_identical_text_from_two_sources_is_deduplicated(self):
+        text = "Double GTA$ on selected missions this week"
+        sources = [
+            {"name": "Rockstar Newswire", "blocks": [
+                {"text": text, "context": [], "preview": False}
+            ]},
+            {"name": "GTA BOOM", "blocks": [
+                {"text": text, "context": [], "preview": False}
+            ]},
+        ]
+        items, _ = collect(sources)
+        self.assertEqual(len(items), 1)
+        entry = next(iter(items.values()))
+        self.assertEqual(set(entry["sources"]), {"Rockstar Newswire", "GTA BOOM"})
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
