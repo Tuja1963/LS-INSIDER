@@ -1,0 +1,23 @@
+name: LS-INSIDER Rockstar-Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rockstar-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository laden
+        uses: actions/checkout@v5
+
+      - name: Python einrichten
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Benötigte Pakete installieren
+        run: pip install requests
+
+      - name: Rockstar-Schnittstelle testen
+        run: python rockstar_test.py
