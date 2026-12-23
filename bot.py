@@ -118,7 +118,7 @@ def get_rockstar(now=None):
             if not title or not published or not (start <= published < end):
                 continue
             # Keine GTA-VI- oder Red-Dead-News in den GTA-Online-Bericht übernehmen.
-            if not re.search(r"gta\\s*\\+|gta online|grand theft auto online", title, re.I):
+            if not re.search(r"gta\s*\+|gta online|grand theft auto online", title, re.I):
                 continue
 
             url = url_path if url_path.startswith("http") else "https://www.rockstargames.com" + url_path
