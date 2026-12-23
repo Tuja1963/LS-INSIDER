@@ -104,6 +104,8 @@ def get_page(name, url):
 
         blocks = []
         heading_stack = []
+        active_vehicle = None
+        active_vehicle_level = None
 
         for element in content.find_all(
             ["h1", "h2", "h3", "h4", "p", "li"]
@@ -123,22 +125,48 @@ def get_page(name, url):
                     item[1] for item in heading_stack
                 )
 
+                category_before = vehicle_category(context_before)
+
                 heading_stack.append((level, text))
 
                 context = " ".join(
                     item[1] for item in heading_stack
                 )
 
-                category = vehicle_category(context_before)
+                category = vehicle_category(context)
 
-                # Fahrzeugnamen stehen auf manchen Seiten selbst
-                # als Überschrift unter einer Fahrzeugrubrik.
-                if category and len(text) >= 3:
-                    blocks.append({
-                        "text": text,
-                        "context": context,
-                        "category": category,
-                    })
+                if not category:
+                    active_vehicle = None
+                    active_vehicle_level = None
+
+                elif category_before:
+                    if (
+                        active_vehicle is None
+                        or active_vehicle_level is None
+                        or level <= active_vehicle_level
+                    ):
+                        active_vehicle = text
+                        active_vehicle_level = level
+
+                        blocks.append({
+                            "kind": "vehicle_name",
+                            "text": text,
+                            "context": context,
+                            "category": category,
+                            "vehicle": active_vehicle,
+                        })
+                    else:
+                        blocks.append({
+                            "kind": "vehicle_detail",
+                            "text": text,
+                            "context": context,
+                            "category": category,
+                            "vehicle": active_vehicle,
+                        })
+
+                else:
+                    active_vehicle = None
+                    active_vehicle_level = None
 
                 continue
 
@@ -148,11 +176,22 @@ def get_page(name, url):
 
             category = vehicle_category(context)
 
-            blocks.append({
-                "text": text,
-                "context": context,
-                "category": category,
-            })
+            if category:
+                blocks.append({
+                    "kind": "vehicle_detail",
+                    "text": text,
+                    "context": context,
+                    "category": category,
+                    "vehicle": active_vehicle,
+                })
+            else:
+                blocks.append({
+                    "kind": "general",
+                    "text": text,
+                    "context": context,
+                    "category": None,
+                    "vehicle": None,
+                })
 
         print("HTTP-Status:", response.status_code)
         print("Textabschnitte:", len(blocks))
@@ -194,9 +233,59 @@ def classify(block):
 
 def collect(sources):
     results = {}
+    vehicles = {}
 
     for source in sources:
         for block in source["blocks"]:
+
+            if block["category"]:
+                category = block["category"]
+                vehicle = block["vehicle"]
+
+                if vehicle:
+                    key = normalize(vehicle)
+                    group_key = (category, key)
+
+                    if group_key not in vehicles:
+                        vehicles[group_key] = {
+                            "name": vehicle,
+                            "category": category,
+                            "details": [],
+                            "sources": [],
+                        }
+
+                    entry = vehicles[group_key]
+
+                    if (
+                        block["kind"] == "vehicle_detail"
+                        and normalize(block["text"]) != key
+                        and block["text"] not in entry["details"]
+                    ):
+                        entry["details"].append(block["text"])
+
+                    if source["name"] not in entry["sources"]:
+                        entry["sources"].append(source["name"])
+
+                else:
+                    key = normalize(block["text"])
+
+                    if category not in results:
+                        results[category] = {}
+
+                    if key not in results[category]:
+                        results[category][key] = {
+                            "text": block["text"],
+                            "context": block["context"],
+                            "sources": [],
+                        }
+
+                    if source["name"] not in results[category][key]["sources"]:
+                        results[category][key]["sources"].append(
+                            source["name"]
+                        )
+
+                continue
+
             for category in classify(block):
                 key = normalize(block["text"])
 
@@ -218,7 +307,7 @@ def collect(sources):
                         source["name"]
                     )
 
-    return results
+    return results, vehicles
 
 
 def create_report(sources):
@@ -252,12 +341,39 @@ def create_report(sources):
         lines.append("Keine Quelle konnte gelesen werden.")
         return "\n".join(lines)
 
-    results = collect(sources)
+    results, vehicles = collect(sources)
 
-    # Fahrzeugrubriken zuerst ausgeben.
-    order = list(VEHICLE_SECTIONS.keys()) + list(OTHER_CATEGORIES.keys())
+    vehicle_order = list(VEHICLE_SECTIONS.keys())
 
-    for category in order:
+    for category in vehicle_order:
+        entries = [
+            entry for entry in vehicles.values()
+            if entry["category"] == category
+        ]
+
+        if not entries:
+            continue
+
+        lines.extend([
+            "----------------------------------------",
+            category,
+            "",
+        ])
+
+        for entry in entries[:MAX_ITEMS]:
+            lines.append("- " + entry["name"])
+
+            for detail in entry["details"]:
+                lines.append("  " + detail)
+
+            lines.append(
+                "  Quelle: " + " / ".join(entry["sources"])
+            )
+            lines.append("")
+
+    other_order = list(OTHER_CATEGORIES.keys())
+
+    for category in other_order:
         entries = results.get(category, {})
 
         if not entries:
@@ -283,9 +399,9 @@ def create_report(sources):
     lines.extend([
         "----------------------------------------",
         "HINWEIS",
-        "Die Zuordnung erfolgt automatisch anhand "
-        "von Überschriften und Textmerkmalen.",
-        "Unterschiedliche Quellen können voneinander abweichen.",
+        "Fahrzeugmeldungen werden anhand ihrer Überschriften "
+        "und zugehörigen Textabschnitte zusammengeführt.",
+        "Die automatische Zuordnung kann unvollständig sein.",
         "",
         "Es wurde nichts an Discord gesendet.",
     ])
