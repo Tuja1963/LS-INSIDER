@@ -20,6 +20,7 @@ TIMEZONE = ZoneInfo("Europe/Berlin")
 MAX_ITEMS = 10
 
 PREVIEW_CATEGORY = "🔮 Vorab angekündigte Boni"
+PREVIEW_MARKER = re.compile(r"announced\s+boosts", re.IGNORECASE)
 
 VEHICLE_SECTIONS = {
     "🏆 Podiumsfahrzeug": [
@@ -84,7 +85,9 @@ def get_page(name, url):
 
     try:
         response = requests.get(
-            url, headers=HEADERS, timeout=25
+            url,
+            headers=HEADERS,
+            timeout=25
         )
         response.raise_for_status()
 
@@ -117,7 +120,9 @@ def get_page(name, url):
             if not text:
                 continue
 
-            if element.name in ["h1", "h2", "h3", "h4"]:
+            is_heading = element.name in ["h1", "h2", "h3", "h4"]
+
+            if is_heading:
                 level = int(element.name[1])
 
                 while heading_stack and heading_stack[-1][0] >= level:
@@ -173,25 +178,15 @@ def get_page(name, url):
             context = " ".join(
                 item[1] for item in heading_stack
             )
-
             category = vehicle_category(context)
 
-            if category:
-                blocks.append({
-                    "kind": "vehicle_detail",
-                    "text": text,
-                    "context": context,
-                    "category": category,
-                    "vehicle": active_vehicle,
-                })
-            else:
-                blocks.append({
-                    "kind": "general",
-                    "text": text,
-                    "context": context,
-                    "category": None,
-                    "vehicle": None,
-                })
+            blocks.append({
+                "kind": "vehicle_detail" if category else "general",
+                "text": text,
+                "context": context,
+                "category": category,
+                "vehicle": active_vehicle if category else None,
+            })
 
         print("HTTP-Status:", response.status_code)
         print("Textabschnitte:", len(blocks))
@@ -207,28 +202,34 @@ def get_page(name, url):
 
     except requests.RequestException as error:
         print("Abruffehler:", error)
-        return None
 
     except Exception as error:
         print("Auslesefehler:", error)
-        return None
+
+    return None
 
 
-def classify(block):
+def add_entry(collection, category, text, context, source_name):
+    key = normalize(text)
+
+    if not key:
+        return
+
+    entries = collection.setdefault(category, {})
+
+    if key not in entries:
+        entries[key] = {
+            "text": text,
+            "context": context,
+            "sources": [],
+        }
+
+    if source_name not in entries[key]["sources"]:
+        entries[key]["sources"].append(source_name)
+
+
+def classify_general(block):
     combined = block["text"] + " " + block["context"]
-
-    # Diese Meldungen stammen ausdrücklich aus dem
-    # Vorab-Bereich "Announced boosts".
-    if re.search(
-        r"announced boosts",
-        block["context"],
-        re.IGNORECASE
-    ):
-        return [PREVIEW_CATEGORY]
-
-    if block["category"]:
-        return [block["category"]]
-
     found = []
 
     for category, patterns in OTHER_CATEGORIES.items():
@@ -246,100 +247,72 @@ def collect(sources):
     vehicles = {}
 
     for source in sources:
+        source_name = source["name"]
+
         for block in source["blocks"]:
+            combined = block["text"] + " " + block["context"]
 
-            for category in classify(block):
+            # Vorab-Boni gesondert sammeln.
+            if PREVIEW_MARKER.search(combined):
+                add_entry(
+                    results,
+                    PREVIEW_CATEGORY,
+                    block["text"],
+                    block["context"],
+                    source_name,
+                )
+                continue
 
-                if category == PREVIEW_CATEGORY:
-                    key = normalize(block["text"])
+            category = block["category"]
 
-                    if not key:
-                        continue
+            # Fahrzeuge samt zugehörigen Details gruppieren.
+            if category:
+                vehicle = block["vehicle"]
 
-                    results.setdefault(category, {})
-
-                    if key not in results[category]:
-                        results[category][key] = {
-                            "text": block["text"],
-                            "context": block["context"],
-                            "sources": [],
-                        }
-
-                    if source["name"] not in results[category][key]["sources"]:
-                        results[category][key]["sources"].append(
-                            source["name"]
-                        )
-
+                if not vehicle:
+                    add_entry(
+                        results,
+                        category,
+                        block["text"],
+                        block["context"],
+                        source_name,
+                    )
                     continue
 
-                if block["category"]:
-                    category = block["category"]
-                    vehicle = block["vehicle"]
+                key = normalize(vehicle)
+                group_key = (category, key)
 
-                    if vehicle:
-                        key = normalize(vehicle)
-                        group_key = (category, key)
+                if group_key not in vehicles:
+                    vehicles[group_key] = {
+                        "name": vehicle,
+                        "category": category,
+                        "details": [],
+                        "sources": [],
+                    }
 
-                        if group_key not in vehicles:
-                            vehicles[group_key] = {
-                                "name": vehicle,
-                                "category": category,
-                                "details": [],
-                                "sources": [],
-                            }
+                entry = vehicles[group_key]
 
-                        entry = vehicles[group_key]
+                if (
+                    block["kind"] == "vehicle_detail"
+                    and normalize(block["text"]) != key
+                    and block["text"] not in entry["details"]
+                ):
+                    entry["details"].append(block["text"])
 
-                        if (
-                            block["kind"] == "vehicle_detail"
-                            and normalize(block["text"]) != key
-                            and block["text"] not in entry["details"]
-                        ):
-                            entry["details"].append(block["text"])
+                if source_name not in entry["sources"]:
+                    entry["sources"].append(source_name)
 
-                        if source["name"] not in entry["sources"]:
-                            entry["sources"].append(source["name"])
+                continue
 
-                    else:
-                        key = normalize(block["text"])
-                        results.setdefault(category, {})
-
-                        if key not in results[category]:
-                            results[category][key] = {
-                                "text": block["text"],
-                                "context": block["context"],
-                                "sources": [],
-                            }
-
-                        if source["name"] not in results[category][key]["sources"]:
-                            results[category][key]["sources"].append(
-                                source["name"]
-                            )
-
-                    continue
-
-                for category in classify(block):
-                    if category == PREVIEW_CATEGORY:
-                        continue
-
-                    key = normalize(block["text"])
-
-                    if not key:
-                        continue
-
-                    results.setdefault(category, {})
-
-                    if key not in results[category]:
-                        results[category][key] = {
-                            "text": block["text"],
-                            "context": block["context"],
-                            "sources": [],
-                        }
-
-                    if source["name"] not in results[category][key]["sources"]:
-                        results[category][key]["sources"].append(
-                            source["name"]
-                        )
+            # Allgemeine Meldungen nur einmal klassifizieren.
+            for general_category in classify_general(block):
+                add_entry(
+                    results,
+                    general_category,
+                    block["text"],
+                    block["context"],
+                    source_name,
+                )
 
     return results, vehicles
 
@@ -383,7 +356,7 @@ def create_report(sources):
 
     results, vehicles = collect(sources)
 
-    # MITTWOCH: ausschließlich ausdrücklich angekündigte Boni.
+    # Mittwoch: ausschließlich angekündigte Vorab-Boni.
     if is_wednesday:
         entries = results.get(PREVIEW_CATEGORY, {})
 
@@ -396,7 +369,6 @@ def create_report(sources):
         if entries:
             for entry in list(entries.values())[:MAX_ITEMS]:
                 lines.append("- " + entry["text"])
-
                 lines.append(
                     "  Quelle: " + " / ".join(entry["sources"])
                 )
@@ -408,8 +380,7 @@ def create_report(sources):
             )
             lines.append("")
 
-    # DONNERSTAG UND MANUELLE AUSWERTUNG:
-    # vollständiger Bericht mit Fahrzeugen und Kategorien.
+    # Donnerstag und manuelle Auswertung: vollständiger Bericht.
     else:
         for category in VEHICLE_SECTIONS:
             entries = [
