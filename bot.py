@@ -154,6 +154,14 @@ def parse_rockstar_date(value):
         return None
 
 
+def is_gta_online_post(title, url=""):
+    """Erkennt GTA-Online-Beiträge, ohne allgemeine GTA+- oder andere Spiel-News."""
+    searchable = clean(f"{title} {url}")
+    if re.search(r"red dead|grand theft auto\s*vi|\bgta\s*vi\b", searchable, re.I):
+        return False
+    return bool(re.search(r"grand theft auto online|\bgta\s+online\b", searchable, re.I))
+
+
 def fetch_rockstar_posts():
     """Lädt einen ausreichend großen Newswire-Ausschnitt in einer Anfrage.
 
@@ -200,8 +208,9 @@ def get_rockstar(now=None, window=None):
             published = parse_rockstar_date(post.get("created"))
             if not title or not published or not (start.date() <= published.date() < end.date()):
                 continue
-            # Keine GTA-VI- oder Red-Dead-News in den GTA-Online-Bericht übernehmen.
-            if not re.search(r"gta\s*\+|gta online|grand theft auto online", title, re.I):
+            # Nur Beiträge übernehmen, die ausdrücklich GTA Online betreffen.
+            # Ein bloßes "GTA+" reicht nicht: Das kann auch andere Meldungen erfassen.
+            if not is_gta_online_post(title, url_path):
                 continue
 
             url = url_path if url_path.startswith("http") else "https://www.rockstargames.com" + url_path
