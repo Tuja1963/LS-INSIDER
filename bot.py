@@ -89,6 +89,53 @@ def weekly_window(now=None):
     return start, start + timedelta(days=7)
 
 
+def parse_source_window(text, now=None):
+    """Liest einen ausdrücklich genannten Datumsbereich aus dem Seitenanfang."""
+    now = now or datetime.now(TIMEZONE)
+    excerpt = clean(text)[:2500]
+    pattern = re.compile(
+        r"\\b([A-Z][a-z]{2,8})\\s+(\\d{1,2}),?\\s+(\\d{4})"
+        r"\\s*(?:to|–|—|-)\\s*"
+        r"([A-Z][a-z]{2,8})\\s+(\\d{1,2}),?\\s+(\\d{4})\\b",
+        re.IGNORECASE,
+    )
+
+    for match in pattern.finditer(excerpt):
+        month1, day1, year1, month2, day2, year2 = match.groups()
+        try:
+            start_date = datetime.strptime(
+                f"{month1} {day1} {year1}", "%B %d %Y"
+            ).date()
+        except ValueError:
+            try:
+                start_date = datetime.strptime(
+                    f"{month1} {day1} {year1}", "%b %d %Y"
+                ).date()
+            except ValueError:
+                continue
+        try:
+            end_date = datetime.strptime(
+                f"{month2} {day2} {year2}", "%B %d %Y"
+            ).date()
+        except ValueError:
+            try:
+                end_date = datetime.strptime(
+                    f"{month2} {day2} {year2}", "%b %d %Y"
+                ).date()
+            except ValueError:
+                continue
+
+        # Quellen nennen den letzten aktiven Tag; intern ist das Ende exklusiv.
+        end_exclusive = end_date + timedelta(days=1)
+        if start_date <= now.date() < end_exclusive:
+            return (
+                datetime.combine(start_date, datetime.min.time(), tzinfo=TIMEZONE),
+                datetime.combine(end_exclusive, datetime.min.time(), tzinfo=TIMEZONE),
+            )
+
+    return None
+
+
 def parse_rockstar_date(value):
     if not value:
         return None
@@ -104,10 +151,10 @@ def parse_rockstar_date(value):
         return None
 
 
-def get_rockstar(now=None):
+def get_rockstar(now=None, window=None):
     """Liest Rockstar-Beiträge über die Newswire-API statt über die JS-Webseite."""
     now = now or datetime.now(TIMEZONE)
-    start, end = weekly_window(now)
+    start, end = window or weekly_window(now)
     print("Quelle wird gelesen: Rockstar Newswire (offizielle Schnittstelle)")
     try:
         response = requests.post(
@@ -207,6 +254,7 @@ def get_page(name, url):
             or soup.body
             or soup
         )
+        page_window = parse_source_window(root.get_text(" ", strip=True)[:2500])
 
         headings = []
         blocks = []
@@ -254,7 +302,7 @@ def get_page(name, url):
             print("Keine verwertbaren Textabschnitte gefunden.")
             return None
 
-        return {"name": name, "blocks": blocks}
+        return {"name": name, "blocks": blocks, "window": page_window}
 
     except requests.RequestException as exc:
         print(f"Abruffehler bei {name}: {exc}")
@@ -445,13 +493,15 @@ def main():
 
     sources = []
 
-    rockstar = get_rockstar()
-    if rockstar:
-        sources.append(rockstar)
-
     weekly_source = get_weekly_source()
     if weekly_source:
         sources.append(weekly_source)
+
+    # Nur ein ausdrücklich genannter und aktuell gültiger Zeitraum darf
+    # die Rockstar-Auswertung steuern. Veraltete Seitenangaben werden ignoriert.
+    rockstar = get_rockstar(window=weekly_source.get("window") if weekly_source else None)
+    if rockstar:
+        sources.append(rockstar)
 
     print("\nBericht wird erstellt ...\n")
     print(create_report(sources))
