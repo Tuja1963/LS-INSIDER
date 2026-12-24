@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from bot import collect, fetch_rockstar_posts, get_weekly_source, is_gta_online_post, is_preview_content, parse_rockstar_date, parse_source_window, weekly_window, ROCKSTAR_MAX_POSTS
+from bot import classify, collect, fetch_rockstar_posts, get_weekly_source, is_gta_online_post, is_preview_content, parse_rockstar_date, parse_source_window, weekly_window, ROCKSTAR_MAX_POSTS
 
 TZ = ZoneInfo("Europe/Berlin")
 
@@ -197,6 +197,15 @@ class PreviewContentTests(unittest.TestCase):
         self.assertTrue(is_preview_content(
             "GTA Online: New bonuses coming this week"
         ))
+
+
+class ClassificationContextTests(unittest.TestCase):
+    def test_rockstar_section_heading_classifies_article_paragraph(self):
+        category = classify(
+            "Complete selected missions to earn extra rewards.",
+            ["Rockstar Newswire", "GTA Online Weekly Update", "Weekly Bonuses"],
+        )
+        self.assertEqual(category, "💰 Boni und GTA$ / RP")
 
 
 class CollectionTests(unittest.TestCase):
