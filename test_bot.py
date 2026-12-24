@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from bot import collect, fetch_rockstar_posts, get_weekly_source, is_preview_content, parse_rockstar_date, parse_source_window, weekly_window, ROCKSTAR_MAX_POSTS
+from bot import collect, fetch_rockstar_posts, get_weekly_source, is_gta_online_post, is_preview_content, parse_rockstar_date, parse_source_window, weekly_window, ROCKSTAR_MAX_POSTS
 
 TZ = ZoneInfo("Europe/Berlin")
 
@@ -94,6 +94,23 @@ class RockstarBatchFetchTests(unittest.TestCase):
 
         with self.assertRaises(RuntimeError):
             fetch_rockstar_posts()
+
+
+class RockstarGameFilterTests(unittest.TestCase):
+    def test_accepts_explicit_gta_online_title(self):
+        self.assertTrue(is_gta_online_post("GTA Online Weekly Update"))
+
+    def test_accepts_gta_online_slug_when_title_is_generic(self):
+        self.assertTrue(is_gta_online_post("Weekly Update", "/gta-online/news/example"))
+
+    def test_rejects_gta_plus_without_gta_online_reference(self):
+        self.assertFalse(is_gta_online_post("GTA+ Members Get New Benefits"))
+
+    def test_rejects_gta_vi(self):
+        self.assertFalse(is_gta_online_post("Grand Theft Auto VI Trailer"))
+
+    def test_rejects_red_dead(self):
+        self.assertFalse(is_gta_online_post("Red Dead Online Update"))
 
 
 class RockstarDateTests(unittest.TestCase):
