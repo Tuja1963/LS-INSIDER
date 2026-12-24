@@ -7,8 +7,8 @@ import requests
 from bs4 import BeautifulSoup
 
 ROCKSTAR_API = "https://graph.rockstargames.com/"
-ROCKSTAR_QUERY = """query NewswireList($locale: String!, $page: Int!, $limit: Int) {
-    posts(page: $page, locale: $locale, limit: $limit) {
+ROCKSTAR_QUERY = """query NewswireList($locale: String!, $limit: Int) {
+    posts(locale: $locale, limit: $limit) {
         results { id: id_hash url title created }
     }
 }"""
@@ -26,8 +26,7 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; LS-INSIDER/1.0)"}
 TIMEZONE = ZoneInfo("Europe/Berlin")
 TIMEOUT = 25
 MAX_ITEMS = 12
-ROCKSTAR_PAGE_SIZE = 50
-ROCKSTAR_MAX_PAGES = 5
+ROCKSTAR_MAX_POSTS = 250
 
 # Confirmed holiday rotations; the end date is exclusive.
 SPECIAL_WEEK_WINDOWS = (
@@ -156,40 +155,33 @@ def parse_rockstar_date(value):
 
 
 def fetch_rockstar_posts():
-    """Lädt mehrere Rockstar-Seiten, aber mit einer festen Obergrenze."""
-    all_posts = []
-    last_response = None
+    """Lädt einen ausreichend großen Newswire-Ausschnitt in einer Anfrage.
 
-    for page_number in range(1, ROCKSTAR_MAX_PAGES + 1):
-        response = requests.post(
-            ROCKSTAR_API,
-            json={
-                "query": ROCKSTAR_QUERY,
-                "variables": {
-                    "locale": "en_us",
-                    "page": page_number,
-                    "limit": ROCKSTAR_PAGE_SIZE,
-                },
+    Die Rockstar-Schnittstelle bietet für diese Abfrage keinen verlässlichen
+    Offset-Mechanismus. Deshalb wird die gewünschte Trefferzahl über limit
+    angefordert, statt Seitenzahlen zu simulieren.
+    """
+    response = requests.post(
+        ROCKSTAR_API,
+        json={
+            "query": ROCKSTAR_QUERY,
+            "variables": {
+                "locale": "en_us",
+                "limit": ROCKSTAR_MAX_POSTS,
             },
-            headers={**HEADERS, "Content-Type": "application/json"},
-            timeout=TIMEOUT,
-        )
-        response.raise_for_status()
-        data = response.json()
-        if data.get("errors"):
-            raise RuntimeError(f"Rockstar GraphQL-Fehler: {data['errors']}")
-        posts = data.get("data", {}).get("posts", {}).get("results")
-        if not isinstance(posts, list):
-            raise RuntimeError("Rockstar lieferte keine gültige Beitragsliste.")
-
-        all_posts.extend(posts)
-        last_response = response
-        print(f"Rockstar-Seite {page_number}: {len(posts)} Beiträge")
-
-        if len(posts) < ROCKSTAR_PAGE_SIZE:
-            break
-
-    return all_posts, last_response
+        },
+        headers={**HEADERS, "Content-Type": "application/json"},
+        timeout=TIMEOUT,
+    )
+    response.raise_for_status()
+    data = response.json()
+    if data.get("errors"):
+        raise RuntimeError(f"Rockstar GraphQL-Fehler: {data['errors']}")
+    posts = data.get("data", {}).get("posts", {}).get("results")
+    if not isinstance(posts, list):
+        raise RuntimeError("Rockstar lieferte keine gültige Beitragsliste.")
+    print(f"Rockstar Newswire: {len(posts)} Beiträge geladen (Limit {ROCKSTAR_MAX_POSTS})")
+    return posts, response
 
 
 def get_rockstar(now=None, window=None):
