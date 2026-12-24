@@ -94,6 +94,26 @@ def parse_source_window(text, now=None):
     """Liest einen ausdrücklich genannten Datumsbereich aus dem Seitenanfang."""
     now = now or datetime.now(TIMEZONE)
     excerpt = clean(text)[:2500]
+
+    # GTABase kennzeichnet die täglich aktualisierte Übersichtsseite mit
+    # einem datierten Titel, z. B. "GTA Online Weekly Update (December 24, 2026)".
+    # Nur wenn dieses Datum exakt dem Abrufdatum entspricht, gilt die Seite
+    # als aktuell; der gültige Zeitraum kommt weiterhin aus weekly_window().
+    current_title = re.search(
+        r"\\bGTA Online Weekly Update\\s*\\(\\s*([A-Z][a-z]+ \\d{1,2}, \\d{4})\\s*\\)",
+        excerpt,
+        re.IGNORECASE,
+    )
+    if current_title:
+        try:
+            title_date = datetime.strptime(
+                current_title.group(1), "%B %d, %Y"
+            ).date()
+        except ValueError:
+            title_date = None
+        if title_date == now.date():
+            return weekly_window(now)
+
     # Nur Datumsbereiche mit eindeutiger Wochen-Kennzeichnung akzeptieren.
     # Allgemeine Angebotsfristen sind keine Event-Woche.
     pattern = re.compile(
