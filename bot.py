@@ -408,7 +408,7 @@ def is_editorial_noise(text):
         r"^this page is updated every week\b",
         r"^main info\b",
         r"^gta online weekly update$",
-        r"^gta\$ rp bonuses$",
+        r"^gta rp bonuses$",
         r"^in game discounts$",
         r"^showrooms test rides$",
         r"^other bonuses$",
