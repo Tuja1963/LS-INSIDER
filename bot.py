@@ -394,8 +394,40 @@ def get_weekly_source(fetch_page=None, now=None):
     return None
 
 
+def is_editorial_noise(text):
+    """Filtert Seiteneinleitungen, Navigationsreste und reine Abschnittstitel."""
+    value = normalize(text)
+
+    if len(value) < 12:
+        return True
+
+    noise_patterns = (
+        r"^on this page\b",
+        r"^here you can always stay up to date\b",
+        r"^here you find the current gta\b",
+        r"^this page is updated every week\b",
+        r"^main info\b",
+        r"^gta online weekly update$",
+        r"^gta\$ rp bonuses$",
+        r"^in game discounts$",
+        r"^showrooms test rides$",
+        r"^other bonuses$",
+        r"^weekly bonuses$",
+        r"^announced boosts$",
+        r"^kortz center heist primary targets$",
+        r"^salvage yard robberies$",
+        r"^premium race trials$",
+        r"^gun van primary discounts$",
+    )
+    return any(re.search(pattern, value, re.IGNORECASE) for pattern in noise_patterns)
+
+
 def classify(text, context):
-    searchable = f"{text} {' '.join(context[-2:])}"
+    """Ordnet konkrete Angebotszeilen ein; Überschriften dürfen nichts erzwingen."""
+    if is_editorial_noise(text):
+        return None
+
+    searchable = clean(text)
 
     for category, patterns in CATEGORIES.items():
         if any(
@@ -434,7 +466,7 @@ def collect(sources):
             text = block["text"]
             key = normalize(text)
 
-            if not key or len(key) < 5:
+            if not key or len(key) < 5 or is_editorial_noise(text):
                 continue
 
             if block["preview"] and is_preview_content(text):
