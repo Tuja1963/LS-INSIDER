@@ -238,7 +238,7 @@ def get_rockstar(now=None, window=None):
 
         print(
             f"HTTP {response.status_code} | {len(posts)} Rockstar-Beiträge aus bis zu "
-            f"{ROCKSTAR_MAX_PAGES} Seiten geprüft | "
+            f"einem begrenzten Abruf geprüft | "
             f"{relevant} GTA-Online-Beiträge im Zeitraum "
             f"{start:%d.%m.}–{(end - timedelta(days=1)):%d.%m.%Y}"
         )
