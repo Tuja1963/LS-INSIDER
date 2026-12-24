@@ -1,8 +1,9 @@
 import unittest
+from unittest.mock import Mock
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from bot import collect, parse_rockstar_date, weekly_window
+from bot import collect, get_weekly_source, parse_rockstar_date, weekly_window
 
 TZ = ZoneInfo("Europe/Berlin")
 
@@ -29,6 +30,30 @@ class RockstarDateTests(unittest.TestCase):
 
     def test_invalid_date_is_ignored(self):
         self.assertIsNone(parse_rockstar_date("not a date"))
+
+
+class SourcePriorityTests(unittest.TestCase):
+    def test_gtabase_is_not_loaded_when_gta_boom_works(self):
+        fetch_page = Mock(return_value={"name": "GTA BOOM", "blocks": []})
+        result = get_weekly_source(fetch_page)
+        self.assertEqual(result["name"], "GTA BOOM")
+        fetch_page.assert_called_once_with(
+            "GTA BOOM",
+            "https://www.gtaboom.com/gta-online-weekly-updates",
+        )
+
+    def test_gtabase_is_used_when_gta_boom_fails(self):
+        fetch_page = Mock(side_effect=[
+            None,
+            {"name": "GTABase", "blocks": []},
+        ])
+        result = get_weekly_source(fetch_page)
+        self.assertEqual(result["name"], "GTABase")
+        self.assertEqual(fetch_page.call_count, 2)
+        fetch_page.assert_any_call(
+            "GTABase",
+            "https://www.gtabase.com/gta-online/weekly-update-bonuses-discounts",
+        )
 
 
 class CollectionTests(unittest.TestCase):
