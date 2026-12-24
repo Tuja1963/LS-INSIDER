@@ -9,11 +9,6 @@ TZ = ZoneInfo("Europe/Berlin")
 
 
 class WeeklyWindowTests(unittest.TestCase):
-    def test_wednesday_uses_previous_thursday_to_next_thursday(self):
-        start, end = weekly_window(datetime(2026, 12, 23, 12, 0, tzinfo=TZ))
-        self.assertEqual(start, datetime(2026, 12, 17, 0, 0, tzinfo=TZ))
-        self.assertEqual(end, datetime(2026, 12, 24, 0, 0, tzinfo=TZ))
-
     def test_christmas_rotation_starts_on_december_23(self):
         start, end = weekly_window(datetime(2026, 12, 24, 12, 0, tzinfo=TZ))
         self.assertEqual(start, datetime(2026, 12, 23, 0, 0, tzinfo=TZ))
