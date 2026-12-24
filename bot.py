@@ -26,6 +26,8 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; LS-INSIDER/1.0)"}
 TIMEZONE = ZoneInfo("Europe/Berlin")
 TIMEOUT = 25
 MAX_ITEMS = 12
+ROCKSTAR_PAGE_SIZE = 50
+ROCKSTAR_MAX_PAGES = 5
 
 # Confirmed holiday rotations; the end date is exclusive.
 SPECIAL_WEEK_WINDOWS = (
@@ -153,17 +155,21 @@ def parse_rockstar_date(value):
         return None
 
 
-def get_rockstar(now=None, window=None):
-    """Liest Rockstar-Beiträge über die Newswire-API statt über die JS-Webseite."""
-    now = now or datetime.now(TIMEZONE)
-    start, end = window or weekly_window(now)
-    print("Quelle wird gelesen: Rockstar Newswire (offizielle Schnittstelle)")
-    try:
+def fetch_rockstar_posts():
+    """Lädt mehrere Rockstar-Seiten, aber mit einer festen Obergrenze."""
+    all_posts = []
+    last_response = None
+
+    for page_number in range(1, ROCKSTAR_MAX_PAGES + 1):
         response = requests.post(
             ROCKSTAR_API,
             json={
                 "query": ROCKSTAR_QUERY,
-                "variables": {"locale": "en_us", "page": 1, "limit": 50},
+                "variables": {
+                    "locale": "en_us",
+                    "page": page_number,
+                    "limit": ROCKSTAR_PAGE_SIZE,
+                },
             },
             headers={**HEADERS, "Content-Type": "application/json"},
             timeout=TIMEOUT,
@@ -175,6 +181,24 @@ def get_rockstar(now=None, window=None):
         posts = data.get("data", {}).get("posts", {}).get("results")
         if not isinstance(posts, list):
             raise RuntimeError("Rockstar lieferte keine gültige Beitragsliste.")
+
+        all_posts.extend(posts)
+        last_response = response
+        print(f"Rockstar-Seite {page_number}: {len(posts)} Beiträge")
+
+        if len(posts) < ROCKSTAR_PAGE_SIZE:
+            break
+
+    return all_posts, last_response
+
+
+def get_rockstar(now=None, window=None):
+    """Liest Rockstar-Beiträge über die Newswire-API statt über die JS-Webseite."""
+    now = now or datetime.now(TIMEZONE)
+    start, end = window or weekly_window(now)
+    print("Quelle wird gelesen: Rockstar Newswire (offizielle Schnittstelle)")
+    try:
+        posts, response = fetch_rockstar_posts()
 
         blocks = []
         relevant = 0
@@ -221,7 +245,8 @@ def get_rockstar(now=None, window=None):
                 print(f"Artikeltext nicht lesbar ({title}): {exc}")
 
         print(
-            f"HTTP {response.status_code} | {len(posts)} Rockstar-Beiträge geprüft | "
+            f"HTTP {response.status_code} | {len(posts)} Rockstar-Beiträge aus bis zu "
+            f"{ROCKSTAR_MAX_PAGES} Seiten geprüft | "
             f"{relevant} GTA-Online-Beiträge im Zeitraum "
             f"{start:%d.%m.}–{(end - timedelta(days=1)):%d.%m.%Y}"
         )
