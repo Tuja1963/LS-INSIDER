@@ -219,6 +219,32 @@ class PreviewContentTests(unittest.TestCase):
         ))
 
 
+class EditorialNoiseTests(unittest.TestCase):
+    def test_generic_page_intro_is_rejected(self):
+        from bot import is_editorial_noise
+        self.assertTrue(is_editorial_noise(
+            "On this page, you can always stay up to date with the latest GTA Online weekly update."
+        ))
+
+    def test_navigation_heading_is_rejected(self):
+        from bot import is_editorial_noise
+        self.assertTrue(is_editorial_noise("GTA$ & RP Bonuses"))
+
+    def test_short_fragment_is_rejected(self):
+        from bot import is_editorial_noise
+        self.assertTrue(is_editorial_noise("Main Info"))
+
+    def test_real_offer_is_not_editorial_noise(self):
+        from bot import is_editorial_noise
+        self.assertFalse(is_editorial_noise("Pizza This... pays 5x GTA$ and RP this week."))
+
+    def test_heading_context_does_not_turn_generic_text_into_bonus(self):
+        self.assertIsNone(classify(
+            "Complete selected missions to earn extra rewards.",
+            ["Rockstar Newswire", "GTA Online Weekly Update", "Weekly Bonuses"],
+        ))
+
+
 class ClassificationContextTests(unittest.TestCase):
     def test_rockstar_section_heading_classifies_article_paragraph(self):
         category = classify(
