@@ -2,8 +2,8 @@ import requests
 
 URL = "https://graph.rockstargames.com/"
 
-QUERY = """query NewswireList($locale: String!, $page: Int!, $limit: Int) {
-    posts(page: $page, locale: $locale, limit: $limit) {
+QUERY = """query NewswireList($locale: String!, $limit: Int) {
+    posts(locale: $locale, limit: $limit) {
         results { id: id_hash url title created }
     }
 }"""
@@ -14,7 +14,7 @@ def main():
         URL,
         json={
             "query": QUERY,
-            "variables": {"locale": "en_us", "page": 1, "limit": 20},
+            "variables": {"locale": "en_us", "limit": 20},
         },
         headers={
             "User-Agent": "Mozilla/5.0 (compatible; LS-INSIDER/1.0)",
