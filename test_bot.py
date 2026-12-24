@@ -3,7 +3,7 @@ from unittest.mock import Mock
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from bot import collect, get_weekly_source, parse_rockstar_date, parse_source_window, weekly_window
+from bot import collect, get_weekly_source, is_preview_content, parse_rockstar_date, parse_source_window, weekly_window
 
 TZ = ZoneInfo("Europe/Berlin")
 
@@ -128,6 +128,18 @@ class SourcePriorityTests(unittest.TestCase):
         self.assertEqual(fetch_page.call_count, 2)
 
 
+class PreviewContentTests(unittest.TestCase):
+    def test_editorial_disclaimer_is_not_a_preview(self):
+        self.assertFalse(is_preview_content(
+            "Individual dates and payout rates are not confirmed."
+        ))
+
+    def test_confirmed_announcement_remains_a_preview(self):
+        self.assertTrue(is_preview_content(
+            "GTA Online: New bonuses coming this week"
+        ))
+
+
 class CollectionTests(unittest.TestCase):
     def test_preview_item_is_also_kept_in_main_collection(self):
         sources = [{
@@ -142,6 +154,18 @@ class CollectionTests(unittest.TestCase):
         items, previews = collect(sources)
         self.assertTrue(previews)
         self.assertTrue(items)
+
+    def test_preview_disclaimer_is_not_collected(self):
+        sources = [{
+            "name": "GTA BOOM",
+            "blocks": [{
+                "text": "Individual dates and payout rates are not confirmed.",
+                "context": ["Announced Boosts"],
+                "preview": True,
+            }],
+        }]
+        items, previews = collect(sources)
+        self.assertFalse(previews)
 
     def test_identical_text_from_two_sources_is_deduplicated(self):
         text = "Double GTA$ on selected missions this week"
