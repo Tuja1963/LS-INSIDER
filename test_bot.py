@@ -3,7 +3,7 @@ from unittest.mock import Mock
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from bot import collect, get_weekly_source, parse_rockstar_date, weekly_window
+from bot import collect, get_weekly_source, parse_rockstar_date, parse_source_window, weekly_window
 
 TZ = ZoneInfo("Europe/Berlin")
 
@@ -24,6 +24,35 @@ class WeeklyWindowTests(unittest.TestCase):
         self.assertEqual(start, datetime(2027, 1, 7, 0, 0, tzinfo=TZ))
         self.assertEqual(end, datetime(2027, 1, 14, 0, 0, tzinfo=TZ))
 
+
+
+class SourceWindowTests(unittest.TestCase):
+    def test_current_explicit_date_range_is_parsed(self):
+        window = parse_source_window(
+            "GTA Online Weekly Update: December 23, 2026 – December 29, 2026",
+            datetime(2026, 12, 24, 12, 0, tzinfo=TZ),
+        )
+        self.assertEqual(
+            window,
+            (
+                datetime(2026, 12, 23, 0, 0, tzinfo=TZ),
+                datetime(2026, 12, 30, 0, 0, tzinfo=TZ),
+            ),
+        )
+
+    def test_expired_date_range_is_rejected(self):
+        window = parse_source_window(
+            "GTA Online Weekly Update: December 17, 2026 – December 22, 2026",
+            datetime(2026, 12, 24, 12, 0, tzinfo=TZ),
+        )
+        self.assertIsNone(window)
+
+    def test_unrelated_or_ambiguous_dates_are_rejected(self):
+        window = parse_source_window(
+            "Latest news updated December 23, 2026",
+            datetime(2026, 12, 24, 12, 0, tzinfo=TZ),
+        )
+        self.assertIsNone(window)
 
 class RockstarDateTests(unittest.TestCase):
     def test_rockstar_date_format_is_parsed(self):
