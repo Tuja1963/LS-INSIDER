@@ -2,6 +2,10 @@ name: LS-INSIDER Rockstar-Test
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - "rockstar_test.py"
+      - ".github/workflows/rockstar-test.yml"
 
 jobs:
   rockstar-test:
