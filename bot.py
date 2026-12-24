@@ -80,7 +80,7 @@ def parse_rockstar_date(value):
         return None
     for pattern in ("%m/%d/%y, %I:%M %p", "%m/%d/%Y, %I:%M %p"):
         try:
-            return datetime.strptime(value, pattern).replace(tzinfo=TIMEZONE)
+            return datetime.strptime(value, pattern)
         except ValueError:
             pass
     try:
@@ -119,7 +119,7 @@ def get_rockstar(now=None):
             title = clean(post.get("title"))
             url_path = post.get("url") or ""
             published = parse_rockstar_date(post.get("created"))
-            if not title or not published or not (start <= published < end):
+            if not title or not published or not (start.date() <= published.date() < end.date()):
                 continue
             # Keine GTA-VI- oder Red-Dead-News in den GTA-Online-Bericht übernehmen.
             if not re.search(r"gta\s*\+|gta online|grand theft auto online", title, re.I):
