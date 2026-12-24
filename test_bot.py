@@ -14,10 +14,20 @@ class WeeklyWindowTests(unittest.TestCase):
         self.assertEqual(start, datetime(2026, 12, 17, 0, 0, tzinfo=TZ))
         self.assertEqual(end, datetime(2026, 12, 24, 0, 0, tzinfo=TZ))
 
-    def test_thursday_starts_new_week(self):
+    def test_christmas_rotation_starts_on_december_23(self):
         start, end = weekly_window(datetime(2026, 12, 24, 12, 0, tzinfo=TZ))
-        self.assertEqual(start, datetime(2026, 12, 24, 0, 0, tzinfo=TZ))
-        self.assertEqual(end, datetime(2026, 12, 31, 0, 0, tzinfo=TZ))
+        self.assertEqual(start, datetime(2026, 12, 23, 0, 0, tzinfo=TZ))
+        self.assertEqual(end, datetime(2026, 12, 30, 0, 0, tzinfo=TZ))
+
+    def test_new_year_rotation_starts_on_december_30(self):
+        start, end = weekly_window(datetime(2026, 12, 31, 12, 0, tzinfo=TZ))
+        self.assertEqual(start, datetime(2026, 12, 30, 0, 0, tzinfo=TZ))
+        self.assertEqual(end, datetime(2027, 1, 7, 0, 0, tzinfo=TZ))
+
+    def test_normal_thursday_starts_new_week(self):
+        start, end = weekly_window(datetime(2027, 1, 7, 12, 0, tzinfo=TZ))
+        self.assertEqual(start, datetime(2027, 1, 7, 0, 0, tzinfo=TZ))
+        self.assertEqual(end, datetime(2027, 1, 14, 0, 0, tzinfo=TZ))
 
 
 class RockstarDateTests(unittest.TestCase):
