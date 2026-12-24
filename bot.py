@@ -351,6 +351,22 @@ def classify(text, context):
     return None
 
 
+def is_preview_content(text):
+    """Verhindert, dass redaktionelle Hinweise als Vorabmeldung erscheinen."""
+    value = clean(text).lower()
+    disclaimer_patterns = (
+        r"individual dates? .* not confirmed",
+        r"payout rates? .* not confirmed",
+        r"dates? and .* not confirmed",
+        r"not confirmed by rockstar",
+        r"subject to change",
+        r"details? .* (?:not|isn't|aren't) confirmed",
+        r"keine .* bestätigt",
+        r"nicht bestätigt",
+    )
+    return not any(re.search(pattern, value, re.IGNORECASE) for pattern in disclaimer_patterns)
+
+
 def collect(sources):
     items = {}
     preview = {}
@@ -365,7 +381,7 @@ def collect(sources):
             if not key or len(key) < 5:
                 continue
 
-            if block["preview"]:
+            if block["preview"] and is_preview_content(text):
                 if key not in preview:
                     preview[key] = {
                         "text": text,
