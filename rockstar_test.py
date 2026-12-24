@@ -44,6 +44,46 @@ def main():
     if not posts:
         raise RuntimeError("Rockstar hat eine leere Artikelliste geliefert.")
 
+
+    # Prüfen, ob Rockstar die Beiträge über Spiel/Kategorie typisieren kann.
+    introspection_query = """query NewswireSchemaProbe {
+        __schema {
+            types {
+                name
+                fields { name }
+            }
+        }
+    }"""
+    print("\nPrüfe verfügbare Rockstar-Felder für Spielzuordnung ...")
+    try:
+        schema_response = requests.post(
+            URL,
+            json={"query": introspection_query},
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; LS-INSIDER/1.0)",
+                "Content-Type": "application/json",
+            },
+            timeout=25,
+        )
+        schema_response.raise_for_status()
+        schema_data = schema_response.json()
+        if schema_data.get("errors"):
+            print("Schema-Abfrage nicht freigegeben; Titel-/URL-Filter bleibt nötig.")
+        else:
+            types = schema_data.get("data", {}).get("__schema", {}).get("types", [])
+            candidates = [
+                item for item in types
+                if any(word in item.get("name", "").lower() for word in ("post", "article", "game", "category"))
+            ]
+            if candidates:
+                for item in candidates:
+                    fields = ", ".join(field["name"] for field in (item.get("fields") or []))
+                    print(f"- {item['name']}: {fields or 'keine Felder sichtbar'}")
+            else:
+                print("Keine passenden Typen sichtbar; Titel-/URL-Filter bleibt nötig.")
+    except (requests.RequestException, ValueError) as exc:
+        print(f"Schema-Prüfung nicht möglich: {exc}")
+
     print("ROCKSTAR-TEST ERFOLGREICH")
 
 
