@@ -1,6 +1,6 @@
 
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import requests
@@ -26,6 +26,12 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; LS-INSIDER/1.0)"}
 TIMEZONE = ZoneInfo("Europe/Berlin")
 TIMEOUT = 25
 MAX_ITEMS = 12
+
+# Confirmed holiday rotations; the end date is exclusive.
+SPECIAL_WEEK_WINDOWS = (
+    (date(2026, 12, 23), date(2026, 12, 30)),
+    (date(2026, 12, 30), date(2027, 1, 7)),
+)
 
 PREVIEW_HEADINGS = {
     "announced boosts",
@@ -66,8 +72,16 @@ def normalize(value):
 
 
 def weekly_window(now=None):
-    """GTA-Online-Wochenzyklus: Donnerstag bis zum nächsten Donnerstag."""
+    """Liefert den bestätigten GTA-Online-Zeitraum für das angefragte Datum."""
     now = now or datetime.now(TIMEZONE)
+    current_date = now.date()
+
+    for start_date, end_date in SPECIAL_WEEK_WINDOWS:
+        if start_date <= current_date < end_date:
+            start = datetime.combine(start_date, datetime.min.time(), tzinfo=TIMEZONE)
+            end = datetime.combine(end_date, datetime.min.time(), tzinfo=TIMEZONE)
+            return start, end
+
     days_since_thursday = (now.weekday() - 3) % 7
     start = (now - timedelta(days=days_since_thursday)).replace(
         hour=0, minute=0, second=0, microsecond=0
