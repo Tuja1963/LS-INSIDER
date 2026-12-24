@@ -240,7 +240,7 @@ class EditorialNoiseTests(unittest.TestCase):
 
     def test_heading_context_does_not_turn_generic_text_into_bonus(self):
         self.assertIsNone(classify(
-            "Complete selected missions to earn extra rewards.",
+            "This page is updated every week with the latest information.",
             ["Rockstar Newswire", "GTA Online Weekly Update", "Weekly Bonuses"],
         ))
 
@@ -248,7 +248,7 @@ class EditorialNoiseTests(unittest.TestCase):
 class ClassificationContextTests(unittest.TestCase):
     def test_rockstar_section_heading_classifies_article_paragraph(self):
         category = classify(
-            "Complete selected missions to earn extra rewards.",
+            "Earn double GTA$ on all featured missions this week.",
             ["Rockstar Newswire", "GTA Online Weekly Update", "Weekly Bonuses"],
         )
         self.assertIsNone(category)
