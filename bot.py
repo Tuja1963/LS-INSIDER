@@ -159,7 +159,7 @@ def is_gta_online_post(title, url=""):
     searchable = f"{title} {url}".lower()
     if re.search(r"red dead|grand theft auto\s*vi|\bgta\s*vi\b", searchable, re.I):
         return False
-    return bool(re.search(r"grand theft auto online|\bgta\s+online\b", searchable, re.I))
+    return bool(re.search(r"grand theft auto online|\bgta(?:\s+|-)online\b", searchable, re.I))
 
 
 def fetch_rockstar_posts():
