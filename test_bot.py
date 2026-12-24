@@ -47,6 +47,26 @@ class SourceWindowTests(unittest.TestCase):
         )
         self.assertIsNone(window)
 
+    def test_current_dated_gtabase_title_confirms_current_week(self):
+        window = parse_source_window(
+            "GTA Online Weekly Update (December 24, 2026), Bonuses & Discounts",
+            datetime(2026, 12, 24, 12, 0, tzinfo=TZ),
+        )
+        self.assertEqual(
+            window,
+            (
+                datetime(2026, 12, 23, 0, 0, tzinfo=TZ),
+                datetime(2026, 12, 30, 0, 0, tzinfo=TZ),
+            ),
+        )
+
+    def test_old_dated_gtabase_title_is_rejected(self):
+        window = parse_source_window(
+            "GTA Online Weekly Update (December 23, 2026), Bonuses & Discounts",
+            datetime(2026, 12, 24, 12, 0, tzinfo=TZ),
+        )
+        self.assertIsNone(window)
+
     def test_unrelated_or_ambiguous_dates_are_rejected(self):
         window = parse_source_window(
             "Latest news updated December 23, 2026",
