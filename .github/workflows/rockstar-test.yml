@@ -6,6 +6,7 @@ on:
     paths:
       - "rockstar_test.py"
       - ".github/workflows/rockstar-test.yml"
+      - ".github/workflows/rockstar-test.yml"
 
 jobs:
   rockstar-test:
