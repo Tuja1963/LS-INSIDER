@@ -99,7 +99,7 @@ def parse_rockstar_date(value):
             pass
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return parsed.astimezone(TIMEZONE) if parsed.tzinfo else parsed.replace(tzinfo=TIMEZONE)
+        return parsed.astimezone(TIMEZONE) if parsed.tzinfo else parsed
     except ValueError:
         return None
 
