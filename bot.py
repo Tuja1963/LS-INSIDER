@@ -233,12 +233,22 @@ def get_rockstar(now=None, window=None):
                 for node in soup.select("script, style, nav, footer, header, aside, noscript, form"):
                     node.decompose()
                 root = soup.find("article") or soup.find("main") or soup
+                article_headings = []
                 for node in root.find_all(["h2", "h3", "p", "li"]):
                     value = clean(node.get_text(" ", strip=True))
+                    if node.name in ("h2", "h3"):
+                        level = int(node.name[1])
+                        while article_headings and article_headings[-1][0] >= level:
+                            article_headings.pop()
+                        if value:
+                            article_headings.append((level, value))
+                        continue
+
                     if len(value) >= 12:
+                        heading_context = [heading for _, heading in article_headings]
                         blocks.append({
                             "text": value,
-                            "context": ["Rockstar Newswire", title],
+                            "context": ["Rockstar Newswire", title, *heading_context],
                             "preview": False,
                             "url": url,
                         })
