@@ -13,10 +13,14 @@ ROCKSTAR_QUERY = """query NewswireList($locale: String!, $page: Int!, $limit: In
     }
 }"""
 
-SOURCES = {
-    "GTA BOOM": "https://www.gtaboom.com/gta-online-weekly-updates",
-    "GTABase": "https://www.gtabase.com/gta-online/weekly-update-bonuses-discounts",
-}
+PRIMARY_SOURCE = (
+    "GTA BOOM",
+    "https://www.gtaboom.com/gta-online-weekly-updates",
+)
+FALLBACK_SOURCE = (
+    "GTABase",
+    "https://www.gtabase.com/gta-online/weekly-update-bonuses-discounts",
+)
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; LS-INSIDER/1.0)"}
 TIMEZONE = ZoneInfo("Europe/Berlin")
@@ -247,6 +251,16 @@ def get_page(name, url):
     return None
 
 
+def get_weekly_source(fetch_page=None):
+    """Nutzt GTA BOOM zuerst und GTABase nur als Ausweichquelle."""
+    fetch_page = fetch_page or get_page
+    page = fetch_page(*PRIMARY_SOURCE)
+    if page:
+        return page
+    print("GTA BOOM nicht verfügbar – GTABase wird als Ersatzquelle versucht.")
+    return fetch_page(*FALLBACK_SOURCE)
+
+
 def classify(text, context):
     searchable = f"{text} {' '.join(context[-2:])}"
 
@@ -421,11 +435,9 @@ def main():
     if rockstar:
         sources.append(rockstar)
 
-    for name, url in SOURCES.items():
-        page = get_page(name, url)
-
-        if page:
-            sources.append(page)
+    weekly_source = get_weekly_source()
+    if weekly_source:
+        sources.append(weekly_source)
 
     print("\nBericht wird erstellt ...\n")
     print(create_report(sources))
