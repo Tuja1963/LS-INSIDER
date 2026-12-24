@@ -80,9 +80,17 @@ class RockstarDateTests(unittest.TestCase):
 
 
 class SourcePriorityTests(unittest.TestCase):
-    def test_gtabase_is_not_loaded_when_gta_boom_works(self):
-        fetch_page = Mock(return_value={"name": "GTA BOOM", "blocks": []})
-        result = get_weekly_source(fetch_page)
+    def setUp(self):
+        self.now = datetime(2026, 12, 24, 12, 0, tzinfo=TZ)
+        self.current_window = weekly_window(self.now)
+
+    def test_gtabase_is_not_loaded_when_gta_boom_has_current_window(self):
+        fetch_page = Mock(return_value={
+            "name": "GTA BOOM",
+            "blocks": [],
+            "window": self.current_window,
+        })
+        result = get_weekly_source(fetch_page, now=self.now)
         self.assertEqual(result["name"], "GTA BOOM")
         fetch_page.assert_called_once_with(
             "GTA BOOM",
@@ -92,15 +100,32 @@ class SourcePriorityTests(unittest.TestCase):
     def test_gtabase_is_used_when_gta_boom_fails(self):
         fetch_page = Mock(side_effect=[
             None,
-            {"name": "GTABase", "blocks": []},
+            {
+                "name": "GTABase",
+                "blocks": [],
+                "window": self.current_window,
+            },
         ])
-        result = get_weekly_source(fetch_page)
+        result = get_weekly_source(fetch_page, now=self.now)
         self.assertEqual(result["name"], "GTABase")
         self.assertEqual(fetch_page.call_count, 2)
         fetch_page.assert_any_call(
             "GTABase",
             "https://www.gtabase.com/gta-online/weekly-update-bonuses-discounts",
         )
+
+    def test_stale_weekly_page_is_rejected(self):
+        stale_window = (
+            datetime(2026, 12, 17, 0, 0, tzinfo=TZ),
+            datetime(2026, 12, 23, 0, 0, tzinfo=TZ),
+        )
+        fetch_page = Mock(side_effect=[
+            {"name": "GTA BOOM", "blocks": [], "window": stale_window},
+            {"name": "GTABase", "blocks": [], "window": stale_window},
+        ])
+        result = get_weekly_source(fetch_page, now=self.now)
+        self.assertIsNone(result)
+        self.assertEqual(fetch_page.call_count, 2)
 
 
 class CollectionTests(unittest.TestCase):
