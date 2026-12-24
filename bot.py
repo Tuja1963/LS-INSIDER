@@ -315,14 +315,27 @@ def get_page(name, url):
     return None
 
 
-def get_weekly_source(fetch_page=None):
-    """Nutzt GTA BOOM zuerst und GTABase nur als Ausweichquelle."""
+def get_weekly_source(fetch_page=None, now=None):
+    """Nutzt nur Quellen, deren ausdrücklich genannter Zeitraum zur aktuellen Woche passt."""
     fetch_page = fetch_page or get_page
-    page = fetch_page(*PRIMARY_SOURCE)
-    if page:
-        return page
-    print("GTA BOOM nicht verfügbar – GTABase wird als Ersatzquelle versucht.")
-    return fetch_page(*FALLBACK_SOURCE)
+    expected_window = weekly_window(now)
+
+    for name, url in (PRIMARY_SOURCE, FALLBACK_SOURCE):
+        page = fetch_page(name, url)
+        if not page:
+            continue
+
+        if page.get("window") == expected_window:
+            print(f"{name}: Wochenzeitraum bestätigt.")
+            return page
+
+        print(
+            f"{name}: Seite erreichbar, aber kein eindeutig passender "
+            "Wochenzeitraum – Inhalte werden nicht übernommen."
+        )
+
+    print("Keine Quelle mit eindeutig bestätigtem aktuellem Wochenzeitraum gefunden.")
+    return None
 
 
 def classify(text, context):
