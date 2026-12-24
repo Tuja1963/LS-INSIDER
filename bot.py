@@ -100,7 +100,7 @@ def parse_source_window(text, now=None):
     # Nur wenn dieses Datum exakt dem Abrufdatum entspricht, gilt die Seite
     # als aktuell; der gültige Zeitraum kommt weiterhin aus weekly_window().
     current_title = re.search(
-        r"\\bGTA Online Weekly Update\\s*\\(\\s*([A-Z][a-z]+ \\d{1,2}, \\d{4})\\s*\\)",
+        r"\bGTA Online Weekly Update\s*\(\s*([A-Z][a-z]+ \d{1,2}, \d{4})\s*\)",
         excerpt,
         re.IGNORECASE,
     )
