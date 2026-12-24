@@ -69,7 +69,8 @@ def clean(value):
 
 
 def normalize(value):
-    return re.sub(r"[^\w\s]", "", clean(value).lower()).strip()
+    value = re.sub(r"[^\w\s]", " ", clean(value).lower())
+    return re.sub(r"\s+", " ", value).strip()
 
 
 def weekly_window(now=None):
