@@ -28,6 +28,15 @@ class RockstarDateTests(unittest.TestCase):
         self.assertEqual(parsed.month, 12)
         self.assertEqual(parsed.day, 23)
 
+    def test_rockstar_display_date_keeps_timezone_unknown(self):
+        parsed = parse_rockstar_date("12/23/26, 3:00 PM")
+        self.assertIsNone(parsed.tzinfo)
+
+    def test_iso_date_with_timezone_is_parsed(self):
+        parsed = parse_rockstar_date("2026-12-23T15:00:00Z")
+        self.assertIsNotNone(parsed.tzinfo)
+        self.assertEqual(parsed.hour, 16)
+
     def test_invalid_date_is_ignored(self):
         self.assertIsNone(parse_rockstar_date("not a date"))
 
