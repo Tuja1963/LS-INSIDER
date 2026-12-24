@@ -93,8 +93,11 @@ def parse_source_window(text, now=None):
     """Liest einen ausdrücklich genannten Datumsbereich aus dem Seitenanfang."""
     now = now or datetime.now(TIMEZONE)
     excerpt = clean(text)[:2500]
+    # Nur Datumsbereiche mit eindeutiger Wochen-Kennzeichnung akzeptieren.
+    # Allgemeine Angebotsfristen (z. B. Holiday-Stretch) sind keine Event-Woche.
     pattern = re.compile(
-        r"\\b([A-Z][a-z]{2,8})\\s+(\\d{1,2}),?\\s+(\\d{4})"
+        r"\\b(?:weekly update|event week|current event period)\\s*[:：-]\\s*"
+        r"([A-Z][a-z]{2,8})\\s+(\\d{1,2}),?\\s+(\\d{4})"
         r"\\s*(?:to|–|—|-)\\s*"
         r"([A-Z][a-z]{2,8})\\s+(\\d{1,2}),?\\s+(\\d{4})\\b",
         re.IGNORECASE,
