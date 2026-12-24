@@ -1,9 +1,9 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from bot import collect, get_weekly_source, is_preview_content, parse_rockstar_date, parse_source_window, weekly_window
+from bot import collect, fetch_rockstar_posts, get_weekly_source, is_preview_content, parse_rockstar_date, parse_source_window, weekly_window, ROCKSTAR_PAGE_SIZE
 
 TZ = ZoneInfo("Europe/Berlin")
 
@@ -53,6 +53,35 @@ class SourceWindowTests(unittest.TestCase):
             datetime(2026, 12, 24, 12, 0, tzinfo=TZ),
         )
         self.assertIsNone(window)
+
+class RockstarPaginationTests(unittest.TestCase):
+    @patch("bot.requests.post")
+    def test_fetches_next_page_when_current_page_is_full(self, post):
+        def response_with(posts):
+            response = Mock()
+            response.status_code = 200
+            response.json.return_value = {"data": {"posts": {"results": posts}}}
+            return response
+
+        first = [{"title": f"Post {i}"} for i in range(ROCKSTAR_PAGE_SIZE)]
+        second = [{"title": "GTA Online update"}]
+        post.side_effect = [response_with(first), response_with(second)]
+        posts, last_response = fetch_rockstar_posts()
+        self.assertEqual(len(posts), ROCKSTAR_PAGE_SIZE + 1)
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(last_response.status_code, 200)
+        self.assertEqual(post.call_args_list[0].kwargs["json"]["variables"]["page"], 1)
+        self.assertEqual(post.call_args_list[1].kwargs["json"]["variables"]["page"], 2)
+
+    @patch("bot.requests.post")
+    def test_stops_when_page_is_not_full(self, post):
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {"data": {"posts": {"results": [{"title": "One"}]}}}
+        post.return_value = response
+        posts, _ = fetch_rockstar_posts()
+        self.assertEqual(len(posts), 1)
+        post.assert_called_once()
 
 class RockstarDateTests(unittest.TestCase):
     def test_rockstar_date_format_is_parsed(self):
